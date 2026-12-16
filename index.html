@@ -1,0 +1,541 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>IP Master — Jeu d'entraînement à l'adressage IP</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: 'Segoe UI', system-ui, sans-serif;
+    background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
+    color: #e2e8f0;
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+  }
+  .card {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 16px;
+    box-shadow: 0 20px 60px rgba(0,0,0,.5);
+    width: 100%;
+    max-width: 720px;
+    padding: 28px;
+  }
+  h1 { font-size: 1.6rem; color: #38bdf8; margin-bottom: 4px; }
+  .subtitle { color: #94a3b8; font-size: .95rem; margin-bottom: 20px; }
+  .hidden { display: none; }
+
+  /* Menu */
+  .modes { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 8px; }
+  .mode-btn {
+    background: #0f172a; border: 1px solid #334155; border-radius: 12px;
+    padding: 18px 14px; color: #e2e8f0; cursor: pointer; text-align: left;
+    transition: transform .1s, border-color .15s, background .15s;
+  }
+  .mode-btn:hover { border-color: #38bdf8; background: #16233b; transform: translateY(-2px); }
+  .mode-btn .icon { font-size: 1.6rem; }
+  .mode-btn .name { font-weight: 700; margin: 6px 0 2px; }
+  .mode-btn .desc { font-size: .8rem; color: #94a3b8; }
+  .best { margin-top: 18px; color: #64748b; font-size: .85rem; }
+
+  /* HUD */
+  .hud { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; font-size: .95rem; }
+  .hud .stat { background: #0f172a; border: 1px solid #334155; padding: 6px 12px; border-radius: 8px; }
+  .hud .score { color: #facc15; font-weight: 700; }
+  .hud .streak { color: #fb923c; font-weight: 700; }
+  .timerbar { height: 8px; background: #0f172a; border-radius: 4px; overflow: hidden; margin-bottom: 18px; }
+  .timerbar > div { height: 100%; background: #38bdf8; width: 100%; transition: width .2s linear; }
+  .timerbar > div.low { background: #f87171; }
+
+  .qnum { color: #64748b; font-size: .85rem; margin-bottom: 6px; }
+  .question { font-size: 1.15rem; font-weight: 600; line-height: 1.5; margin-bottom: 6px; }
+  .question code {
+    background: #0f172a; border: 1px solid #334155; padding: 2px 8px;
+    border-radius: 6px; color: #7dd3fc; font-size: 1.1rem; white-space: nowrap;
+  }
+
+  .choices { display: grid; gap: 10px; margin-top: 18px; }
+  .choice {
+    background: #0f172a; border: 1px solid #334155; border-radius: 10px;
+    padding: 13px 16px; color: #e2e8f0; font-size: 1rem; cursor: pointer;
+    text-align: left; transition: border-color .15s, background .15s;
+    display: flex; align-items: center; gap: 10px;
+  }
+  .choice:hover:not(:disabled) { border-color: #38bdf8; background: #16233b; }
+  .choice:disabled { cursor: default; }
+  .choice .letter {
+    background: #334155; color: #cbd5e1; border-radius: 6px;
+    width: 26px; height: 26px; display: inline-flex; align-items: center;
+    justify-content: center; font-weight: 700; font-size: .85rem; flex-shrink: 0;
+  }
+  .choice.correct { border-color: #22c55e; background: #14321f; }
+  .choice.correct .letter { background: #22c55e; color: #052e13; }
+  .choice.wrong { border-color: #ef4444; background: #321414; }
+  .choice.wrong .letter { background: #ef4444; color: #2b0505; }
+
+  .feedback { margin-top: 16px; padding: 14px; border-radius: 10px; font-size: .92rem; line-height: 1.5; }
+  .feedback.ok { background: #14321f; border: 1px solid #22c55e; }
+  .feedback.ko { background: #321414; border: 1px solid #ef4444; }
+  .feedback .verdict { font-weight: 700; margin-bottom: 6px; }
+  .feedback .verdict.ok { color: #4ade80; }
+  .feedback .verdict.ko { color: #f87171; }
+  .next-btn {
+    margin-top: 16px; width: 100%; background: #38bdf8; color: #082f49;
+    border: none; border-radius: 10px; padding: 13px; font-size: 1rem;
+    font-weight: 700; cursor: pointer;
+  }
+  .next-btn:hover { background: #7dd3fc; }
+
+  /* Fin */
+  .final-score { font-size: 3rem; font-weight: 800; color: #38bdf8; text-align: center; margin: 12px 0; }
+  .final-msg { text-align: center; color: #94a3b8; margin-bottom: 20px; }
+  .stats-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 20px; }
+  .stats-grid .cell { background: #0f172a; border: 1px solid #334155; border-radius: 10px; padding: 12px; text-align: center; }
+  .stats-grid .val { font-size: 1.4rem; font-weight: 700; color: #e2e8f0; }
+  .stats-grid .lbl { font-size: .75rem; color: #64748b; margin-top: 2px; }
+  .btn-secondary {
+    background: transparent; border: 1px solid #334155; color: #94a3b8;
+    border-radius: 10px; padding: 11px; font-size: .9rem; cursor: pointer; width: 100%; margin-top: 10px;
+  }
+  .btn-secondary:hover { border-color: #64748b; color: #e2e8f0; }
+  .cheat { margin-top: 22px; border-top: 1px solid #334155; padding-top: 16px; }
+  .cheat h3 { font-size: .9rem; color: #64748b; margin-bottom: 10px; }
+  .cheat table { width: 100%; border-collapse: collapse; font-size: .8rem; }
+  .cheat td, .cheat th { border: 1px solid #334155; padding: 5px 8px; text-align: center; }
+  .cheat th { color: #64748b; font-weight: 600; }
+  .cheat td { color: #cbd5e1; font-family: monospace; }
+</style>
+</head>
+<body>
+<div class="card" id="app">
+  <!-- MENU -->
+  <div id="menu">
+    <h1>🌐 IP Master</h1>
+    <p class="subtitle">Entraîne-toi à l'adressage IP — classes, masques CIDR, réseau/diffusion, VLSM. 10 questions par manche, contre la montre&nbsp;!</p>
+    <div class="modes">
+      <button class="mode-btn" data-mode="classe">
+        <div class="icon">🏷️</div>
+        <div class="name">Classes d'adresses</div>
+        <div class="desc">Trouve la classe (A, B, C, D, E) d'une adresse</div>
+      </button>
+      <button class="mode-btn" data-mode="masque">
+        <div class="icon">🎭</div>
+        <div class="name">Masques &amp; CIDR</div>
+        <div class="desc">Convertir 255.255.255.240 ↔ /28</div>
+      </button>
+      <button class="mode-btn" data-mode="analyse">
+        <div class="icon">🔍</div>
+        <div class="name">Analyse d'une adresse</div>
+        <div class="desc">Masque, Net ID, diffusion, 1ère/dernière IP, nb d'hôtes</div>
+      </button>
+      <button class="mode-btn" data-mode="vlsm">
+        <div class="icon">🧩</div>
+        <div class="name">Subdivision (VLSM)</div>
+        <div class="desc">Combien de bits pour N machines&nbsp;? Quel masque&nbsp;?</div>
+      </button>
+      <button class="mode-btn" data-mode="mixte" style="grid-column: 1 / -1;">
+        <div class="icon">🎲</div>
+        <div class="name">Mode examen — tout mélangé</div>
+        <div class="desc">Comme l'éval&nbsp;: un peu de tout, points doublés&nbsp;!</div>
+      </button>
+    </div>
+    <p class="best" id="best-line"></p>
+
+    <div class="cheat">
+      <h3>📋 Aide-mémoire (pense-bête)</h3>
+      <table>
+        <tr><th>Classe</th><th>1er octet</th><th>Masque par défaut</th></tr>
+        <tr><td>A</td><td>1 – 126</td><td>/8 (255.0.0.0)</td></tr>
+        <tr><td>B</td><td>128 – 191</td><td>/16 (255.255.0.0)</td></tr>
+        <tr><td>C</td><td>192 – 223</td><td>/24 (255.255.255.0)</td></tr>
+        <tr><td>D</td><td>224 – 239</td><td>Multicast</td></tr>
+        <tr><td>E</td><td>240 – 255</td><td>Réservé</td></tr>
+      </table>
+      <table style="margin-top:8px;">
+        <tr><th>Notion</th><th>Formule</th></tr>
+        <tr><td>Réseau (Net ID)</td><td>IP ET masque</td></tr>
+        <tr><td>Diffusion</td><td>Réseau OU (NON masque)</td></tr>
+        <tr><td>Nb d'hôtes</td><td>2^(32−préfixe) − 2</td></tr>
+      </table>
+    </div>
+  </div>
+
+  <!-- JEU -->
+  <div id="game" class="hidden">
+    <div class="hud">
+      <span class="stat">Q <span id="qnum">1</span>/10</span>
+      <span class="stat score">⭐ <span id="score">0</span></span>
+      <span class="stat streak">🔥 x<span id="streak">0</span></span>
+    </div>
+    <div class="timerbar"><div id="timerfill"></div></div>
+    <div class="qnum" id="mode-label"></div>
+    <div class="question" id="question"></div>
+    <div class="choices" id="choices"></div>
+    <div id="feedback" class="feedback hidden"></div>
+    <button id="next-btn" class="next-btn hidden">Question suivante →</button>
+  </div>
+
+  <!-- FIN -->
+  <div id="end" class="hidden">
+    <h1 style="text-align:center;">🏁 Manche terminée&nbsp;!</h1>
+    <div class="final-score" id="final-score"></div>
+    <p class="final-msg" id="final-msg"></p>
+    <div class="stats-grid">
+      <div class="cell"><div class="val" id="end-good">0</div><div class="lbl">Bonnes réponses</div></div>
+      <div class="cell"><div class="val" id="end-acc">0%</div><div class="lbl">Précision</div></div>
+      <div class="cell"><div class="val" id="end-streak">0</div><div class="lbl">Meilleure série</div></div>
+    </div>
+    <button id="replay-btn" class="next-btn">↻ Rejouer ce mode</button>
+    <button id="menu-btn" class="btn-secondary">← Retour au menu</button>
+  </div>
+</div>
+
+<script>
+"use strict";
+
+/* ---------- Outils IP ---------- */
+function ipToInt(ip) {
+  const p = ip.split(".").map(Number);
+  return ((p[0] << 24) | (p[1] << 16) | (p[2] << 8) | p[3]) >>> 0;
+}
+function intToIp(n) {
+  return [(n >>> 24) & 255, (n >>> 16) & 255, (n >>> 8) & 255, n & 255].join(".");
+}
+function maskFromPrefix(p) {
+  return p === 0 ? 0 : (0xFFFFFFFF << (32 - p)) >>> 0;
+}
+function prefixFromMask(m) {
+  let p = 0, x = m;
+  while (x & 0x80000000) { p++; x = (x << 1) >>> 0; }
+  return p;
+}
+function netOf(ip, p)  { return (ipToInt(ip) & maskFromPrefix(p)) >>> 0; }
+function bcastOf(ip, p){ return (netOf(ip, p) | (~maskFromPrefix(p) >>> 0)) >>> 0; }
+function hostsOf(p)    { return Math.pow(2, 32 - p) - 2; }
+function classOf(ip) {
+  const o = parseInt(ip.split(".")[0], 10);
+  if (o < 128) return "A";
+  if (o < 192) return "B";
+  if (o < 224) return "C";
+  if (o < 240) return "D";
+  return "E";
+}
+
+/* ---------- Aléatoire ---------- */
+function rnd(n) { return Math.floor(Math.random() * n); }
+function pick(arr) { return arr[rnd(arr.length)]; }
+function shuffle(arr) {
+  const a = arr.slice();
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = rnd(i + 1);
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+function randIp() {
+  const o = () => 1 + rnd(254);
+  return [o(), o(), o(), o()].join(".");
+}
+function randIpNoReservedClass() {
+  // évite les octets "réservés" (0 et 127) pour rester dans l'esprit de l'éval
+  let ip;
+  do { ip = randIp(); } while (ip.startsWith("0.") || ip.startsWith("127."));
+  return ip;
+}
+function randPrefix() { return 8 + rnd(23); } // /8 à /30
+
+/* ---------- Fabriques de questions ----------
+   Chaque question : { text, choices: [..], answer: index, explain }   */
+
+function qClasse() {
+  const ip = randIpNoReservedClass();
+  const c = classOf(ip);
+  const all = ["A", "B", "C", "D", "E"];
+  const choices = shuffle(all);
+  return {
+    text: `Quelle est la classe de l'adresse <code>${ip}</code>&nbsp;?`,
+    choices,
+    answer: choices.indexOf(c),
+    explain: `Le 1er octet vaut <b>${parseInt(ip.split(".")[0],10)}</b> → classe <b>${c}</b>.<br>Rappel&nbsp;: A&nbsp;1–126, B&nbsp;128–191, C&nbsp;192–223, D&nbsp;224–239, E&nbsp;240–255.`
+  };
+}
+
+function qMasqueToCIDR() {
+  const p = randPrefix();
+  const m = intToIp(maskFromPrefix(p));
+  const wrong = new Set();
+  while (wrong.size < 3) {
+    const w = "/" + Math.max(1, Math.min(32, p + pick([-2, -1, 1, 2, 3])));
+    if (w !== "/" + p) wrong.add(w);
+  }
+  const choices = shuffle(["/" + p, ...wrong]);
+  return {
+    text: `Quelle est la notation CIDR du masque <code>${m}</code>&nbsp;?`,
+    choices,
+    answer: choices.indexOf("/" + p),
+    explain: `<code>${m}</code> possède <b>${p}</b> bits à 1 → <b>/${p}</b>.`
+  };
+}
+
+function qCIDRToMasque() {
+  const p = randPrefix();
+  const m = intToIp(maskFromPrefix(p));
+  const wrong = new Set();
+  while (wrong.size < 3) {
+    const w = Math.max(1, Math.min(32, p + pick([-2, -1, 1, 2])));
+    const wm = intToIp(maskFromPrefix(w));
+    if (wm !== m) wrong.add(wm);
+  }
+  const choices = shuffle([m, ...wrong]);
+  return {
+    text: `Quel est le masque décimal de <code>/${p}</code>&nbsp;?`,
+    choices,
+    answer: choices.indexOf(m),
+    explain: `/${p} = <b>${p}</b> bits à 1 puis des 0 → <b>${m}</b>.`
+  };
+}
+
+const ANALYSE_KINDS = [
+  { key: "mask",     label: "le masque décimal" },
+  { key: "net",      label: "l'adresse du réseau (Net ID)" },
+  { key: "bcast",    label: "l'adresse de diffusion (broadcast)" },
+  { key: "first",    label: "la première adresse IP adressable" },
+  { key: "last",     label: "la dernière adresse IP adressable" },
+  { key: "hosts",    label: "le nombre d'hôtes possibles" }
+];
+
+function qAnalyse() {
+  const kind = pick(ANALYSE_KINDS);
+  const p = randPrefix();
+  const ip = randIpNoReservedClass();
+  const net = netOf(ip, p), bcast = bcastOf(ip, p);
+  const mask = intToIp(maskFromPrefix(p));
+
+  let correct, explainCalc;
+  if (kind.key === "mask") {
+    correct = mask;
+    explainCalc = `/${p} → ${p} bits à 1 → <b>${mask}</b>.`;
+  } else if (kind.key === "net") {
+    correct = intToIp(net);
+    explainCalc = `IP ET masque&nbsp;: <b>${correct}</b>.`;
+  } else if (kind.key === "bcast") {
+    correct = intToIp(bcast);
+    explainCalc = `Réseau + partie hôte à 1&nbsp;: <b>${correct}</b>.`;
+  } else if (kind.key === "first") {
+    correct = intToIp(net + 1);
+    explainCalc = `Réseau + 1&nbsp;: <b>${correct}</b>.`;
+  } else if (kind.key === "last") {
+    correct = intToIp(bcast - 1);
+    explainCalc = `Diffusion − 1&nbsp;: <b>${correct}</b>.`;
+  } else {
+    correct = String(hostsOf(p));
+    explainCalc = `2^(${32 - p}) − 2 = <b>${correct}</b> hôtes.`;
+  }
+
+  const wrong = new Set();
+  while (wrong.size < 3) {
+    let w;
+    if (kind.key === "hosts") {
+      w = String(hostsOf(p) + pick([-2, -1, 1, 2]) * Math.max(2, Math.pow(2, 32 - p - 4) | 0));
+      if (w === correct || Number(w) < 2) continue;
+    } else {
+      const n = ipToInt(correct);
+      const off = pick([1, -1, 2, -2, 16, -16, 256, -256]) * (1 + rnd(3));
+      const wn = (n + off) >>> 0;
+      w = intToIp(wn);
+      if (w === correct) continue;
+    }
+    wrong.add(w);
+  }
+  const choices = shuffle([correct, ...wrong]);
+  return {
+    text: `Pour l'adresse <code>${ip}/${p}</code>, donnez ${kind.label}&nbsp;:`,
+    choices,
+    answer: choices.indexOf(correct),
+    explain: `Masque = ${mask} (/${p}).<br>${explainCalc}`
+  };
+}
+
+function qVlsm() {
+  const machines = pick([60, 100, 120, 500, 1000, 1800, 2000, 3900, 5000]);
+  const base = pick(["172.16.0.0/16", "10.0.0.0/8", "192.168.0.0/24", "171.31.0.0/16"]);
+  let h = 0;
+  while (Math.pow(2, h) - 2 < machines) h++;
+  const p = 32 - h;
+  const correct = "/" + p;
+  const wrong = new Set();
+  while (wrong.size < 3) {
+    const w = "/" + Math.max(1, Math.min(30, p + pick([-2, -1, 1, 2])));
+    if (w !== correct) wrong.add(w);
+  }
+  const choices = shuffle([correct, ...wrong]);
+  const m = intToIp(maskFromPrefix(p));
+  return {
+    text: `Vous devez subdiviser <code>${base}</code> en sous-réseaux d'au moins <b>${machines}</b> machines.<br>Quel préfixe (masque CIDR) faut-il&nbsp;?`,
+    choices,
+    answer: choices.indexOf(correct),
+    explain: `2<sup>h</sup> − 2 ≥ ${machines} → h = <b>${h}</b> bits d'hôte → préfixe = 32 − ${h} = <b>/${p}</b> (masque ${m}).`
+  };
+}
+
+/* ---------- État du jeu ---------- */
+const NB_QUESTIONS = 10;
+const TEMPS_PAR_Q = 30; // secondes
+const POINTS_BASE = 100;
+
+let state = {
+  mode: null, qIndex: 0, score: 0, streak: 0, bestStreak: 0,
+  good: 0, question: null, locked: false, timerId: null, timeLeft: 0
+};
+
+const $ = id => document.getElementById(id);
+const MODE_LABELS = {
+  classe: "🏷️ Classes d'adresses", masque: "🎭 Masques & CIDR",
+  analyse: "🔍 Analyse d'une adresse", vlsm: "🧩 Subdivision (VLSM)",
+  mixte: "🎲 Mode examen"
+};
+const GENERATORS = {
+  classe: qClasse, masque: () => (Math.random() < .5 ? qMasqueToCIDR() : qCIDRToMasque()),
+  analyse: qAnalyse, vlsm: qVlsm,
+  mixte: () => pick([qClasse, qMasqueToCIDR, qCIDRToMasque, qAnalyse, qVlsm, qAnalyse])()
+};
+
+function bestKey(mode) { return "ipmaster-best-" + mode; }
+
+function showMenu() {
+  stopTimer();
+  $("menu").classList.remove("hidden");
+  $("game").classList.add("hidden");
+  $("end").classList.add("hidden");
+  const lines = Object.keys(GENERATORS)
+    .map(m => `${MODE_LABELS[m]}&nbsp;: <b>${localStorage.getItem(bestKey(m)) || 0}</b> pts`)
+    .join("<br>");
+  $("best-line").innerHTML = "🏆 Meilleurs scores&nbsp;:<br>" + lines;
+}
+
+function startGame(mode) {
+  state = { mode, qIndex: 0, score: 0, streak: 0, bestStreak: 0, good: 0,
+            question: null, locked: false, timerId: null, timeLeft: 0 };
+  $("menu").classList.add("hidden");
+  $("end").classList.add("hidden");
+  $("game").classList.remove("hidden");
+  $("mode-label").textContent = MODE_LABELS[mode] + (mode === "mixte" ? " — points ×2" : "");
+  nextQuestion();
+}
+
+function nextQuestion() {
+  if (state.qIndex >= NB_QUESTIONS) return endGame();
+  state.qIndex++;
+  state.locked = false;
+  state.question = GENERATORS[state.mode]();
+  $("qnum").textContent = state.qIndex;
+  $("score").textContent = state.score;
+  $("streak").textContent = state.streak;
+  $("question").innerHTML = state.question.text;
+  $("feedback").className = "feedback hidden";
+  $("next-btn").classList.add("hidden");
+  const box = $("choices");
+  box.innerHTML = "";
+  const letters = "ABCD";
+  state.question.choices.forEach((c, i) => {
+    const b = document.createElement("button");
+    b.className = "choice";
+    b.innerHTML = `<span class="letter">${letters[i]}</span><span>${c}</span>`;
+    b.addEventListener("click", () => answer(i, b));
+    box.appendChild(b);
+  });
+  startTimer();
+}
+
+function startTimer() {
+  stopTimer();
+  state.timeLeft = TEMPS_PAR_Q;
+  updateTimer();
+  state.timerId = setInterval(() => {
+    state.timeLeft--;
+    updateTimer();
+    if (state.timeLeft <= 0) {
+      stopTimer();
+      if (!state.locked) answer(-1, null); // temps écoulé
+    }
+  }, 1000);
+}
+function stopTimer() { if (state.timerId) { clearInterval(state.timerId); state.timerId = null; } }
+function updateTimer() {
+  const f = $("timerfill");
+  f.style.width = Math.max(0, (state.timeLeft / TEMPS_PAR_Q) * 100) + "%";
+  f.className = state.timeLeft <= 5 ? "low" : "";
+}
+
+function answer(idx, btn) {
+  if (state.locked) return;
+  state.locked = true;
+  stopTimer();
+  const q = state.question;
+  const ok = idx === q.answer;
+  const mult = state.mode === "mixte" ? 2 : 1;
+  const timeBonus = ok ? Math.round(state.timeLeft * 2) : 0;
+  const gained = ok ? (POINTS_BASE + timeBonus) * mult * (1 + Math.min(state.streak, 4) * 0.1) : 0;
+
+  const buttons = document.querySelectorAll("#choices .choice");
+  buttons.forEach((b, i) => {
+    b.disabled = true;
+    if (i === q.answer) b.classList.add("correct");
+    else if (i === idx) b.classList.add("wrong");
+  });
+
+  const fb = $("feedback");
+  if (ok) {
+    state.good++;
+    state.streak++;
+    state.bestStreak = Math.max(state.bestStreak, state.streak);
+    state.score += Math.round(gained);
+    fb.className = "feedback ok";
+    fb.innerHTML = `<div class="verdict ok">✅ Correct&nbsp;! +${Math.round(gained)} pts${state.streak >= 3 ? ` (série 🔥 x${state.streak})` : ""}</div><div>${q.explain}</div>`;
+  } else {
+    state.streak = 0;
+    fb.className = "feedback ko";
+    const bonne = q.choices[q.answer];
+    fb.innerHTML = `<div class="verdict ko">${idx === -1 ? "⏰ Temps écoulé&nbsp;!" : "❌ Faux."} La bonne réponse était <b>${bonne}</b>.</div><div>${q.explain}</div>`;
+  }
+  $("score").textContent = state.score;
+  $("streak").textContent = state.streak;
+  $("next-btn").classList.remove("hidden");
+  if (state.qIndex >= NB_QUESTIONS) $("next-btn").textContent = "Voir le résultat 🏁";
+  else $("next-btn").textContent = "Question suivante →";
+}
+
+function endGame() {
+  stopTimer();
+  $("game").classList.add("hidden");
+  $("end").classList.remove("hidden");
+  $("final-score").textContent = state.score + " pts";
+  const acc = Math.round((state.good / NB_QUESTIONS) * 100);
+  $("end-good").textContent = `${state.good}/${NB_QUESTIONS}`;
+  $("end-acc").textContent = acc + "%";
+  $("end-streak").textContent = "x" + state.bestStreak;
+  const prev = Number(localStorage.getItem(bestKey(state.mode)) || 0);
+  if (state.score > prev) {
+    localStorage.setItem(bestKey(state.mode), state.score);
+    $("final-msg").textContent = "🎉 Nouveau record sur ce mode&nbsp;!";
+  } else {
+    $("final-msg").textContent = state.good === NB_QUESTIONS
+      ? "🏆 Sans faute, prêt pour l'éval&nbsp;!"
+      : acc >= 70 ? "👍 Bien&nbsp;! Continue sur cette lancée." : "💪 Réessaie, l'aide-mémoire du menu peut aider.";
+  }
+}
+
+document.querySelectorAll(".mode-btn").forEach(b =>
+  b.addEventListener("click", () => startGame(b.dataset.mode)));
+$("next-btn").addEventListener("click", nextQuestion);
+$("replay-btn").addEventListener("click", () => startGame(state.mode));
+$("menu-btn").addEventListener("click", showMenu);
+
+showMenu();
+</script>
+</body>
+</html>
