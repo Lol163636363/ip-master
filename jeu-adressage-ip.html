@@ -47,10 +47,6 @@
   .hud .stat { background: #0f172a; border: 1px solid #334155; padding: 6px 12px; border-radius: 8px; }
   .hud .score { color: #facc15; font-weight: 700; }
   .hud .streak { color: #fb923c; font-weight: 700; }
-  .timerbar { height: 8px; background: #0f172a; border-radius: 4px; overflow: hidden; margin-bottom: 18px; }
-  .timerbar > div { height: 100%; background: #38bdf8; width: 100%; transition: width .2s linear; }
-  .timerbar > div.low { background: #f87171; }
-
   .qnum { color: #64748b; font-size: .85rem; margin-bottom: 6px; }
   .question { font-size: 1.15rem; font-weight: 600; line-height: 1.5; margin-bottom: 6px; }
   .question code {
@@ -147,7 +143,7 @@
   <!-- MENU -->
   <div id="menu">
     <h1>🌐 IP Master</h1>
-    <p class="subtitle">Entraîne-toi à l'adressage IP — classes, masques CIDR, réseau/diffusion, VLSM. Contre la montre, comme en éval&nbsp;!</p>
+    <p class="subtitle">Entraîne-toi à l'adressage IP — classes, masques CIDR, réseau/diffusion, VLSM. Sans chrono, prends ton temps comme en éval&nbsp;!</p>
     <div class="modes">
       <button class="mode-btn" data-mode="classe">
         <div class="icon">🏷️</div>
@@ -204,7 +200,6 @@
       <span class="stat score">⭐ <span id="score">0</span></span>
       <span class="stat streak">🔥 x<span id="streak">0</span></span>
     </div>
-    <div class="timerbar"><div id="timerfill"></div></div>
     <div class="qnum" id="mode-label"></div>
     <div class="question" id="question"></div>
     <div id="qbody"></div>
@@ -448,7 +443,6 @@ function qAnalyseTable() {
     rows: [[ip + "/" + p, ...row]],
     pointsPerInput: 60,
     allBonus: 100,
-    timeLimit: 80,
     explain: `
       <table>
         <tr><th>Adresse IP</th><th>Masque</th><th>Net ID</th><th>1ère IP</th><th>Dernière IP</th><th>Diffusion</th><th>Nb d'hôtes</th></tr>
@@ -505,7 +499,6 @@ function qVlsmTable() {
     rows,
     pointsPerInput: 50,
     allBonus: 100,
-    timeLimit: 150,
     explain: `
       2<sup>h</sup> − 2 ≥ ${machines} → h = <b>${h}</b> bits d'hôte → masque /${p} = <b>${mask}</b>.<br>
       Pas entre sous-réseaux = 2<sup>${32 - p}</sup> = ${step} adresses.<br>
@@ -528,11 +521,10 @@ const GENERATORS = {
   mixte: () => pick([qClasse, qMasqueToCIDR, qCIDRToMasque, qAnalyseQCM, qVlsmQCM, qAnalyseQCM])()
 };
 const NB_QUESTIONS = { classe: 10, masque: 10, analyse: 5, vlsm: 4, mixte: 10 };
-const TEMPS_PAR_Q = { classe: 30, masque: 30, analyse: 80, vlsm: 150, mixte: 30 };
 
 let state = {
   mode: null, qIndex: 0, score: 0, streak: 0, bestStreak: 0,
-  good: 0, question: null, locked: false, timerId: null, timeLeft: 0
+  good: 0, question: null, locked: false
 };
 
 const $ = id => document.getElementById(id);
@@ -540,7 +532,6 @@ const $ = id => document.getElementById(id);
 function bestKey(mode) { return "ipmaster-best-" + mode; }
 
 function showMenu() {
-  stopTimer();
   $("menu").classList.remove("hidden");
   $("game").classList.add("hidden");
   $("end").classList.add("hidden");
@@ -552,7 +543,7 @@ function showMenu() {
 
 function startGame(mode) {
   state = { mode, qIndex: 0, score: 0, streak: 0, bestStreak: 0, good: 0,
-            question: null, locked: false, timerId: null, timeLeft: 0 };
+            question: null, locked: false };
   $("menu").classList.add("hidden");
   $("end").classList.add("hidden");
   $("game").classList.remove("hidden");
@@ -589,7 +580,6 @@ function nextQuestion() {
       box.appendChild(b);
     });
     body.appendChild(box);
-    startTimer(TEMPS_PAR_Q[state.mode]);
   } else {
     if (q.extras) {
       q.extras.forEach(ex => {
@@ -635,53 +625,23 @@ function nextQuestion() {
     vb.textContent = "✔ Valider";
     vb.addEventListener("click", validateTable);
     body.appendChild(vb);
-    startTimer(q.timeLimit || 90);
   }
-}
-
-function startTimer(seconds) {
-  stopTimer();
-  state.timeLeft = seconds;
-  updateTimer();
-  state.timerId = setInterval(() => {
-    state.timeLeft--;
-    updateTimer();
-    if (state.timeLeft <= 0) {
-      stopTimer();
-      if (!state.locked) {
-        if (state.question.type === "mcq") answerMcq(-1, null);
-        else validateTable(true);
-      }
-    }
-  }, 1000);
-}
-function stopTimer() { if (state.timerId) { clearInterval(state.timerId); state.timerId = null; } }
-function updateTimer() {
-  const total = state.question && state.question.type === "table" && state.question.timeLimit
-    ? state.question.timeLimit : TEMPS_PAR_Q[state.mode];
-  const f = $("timerfill");
-  f.style.width = Math.max(0, (state.timeLeft / total) * 100) + "%";
-  f.className = state.timeLeft <= 6 ? "low" : "";
 }
 
 function questionPointsMult() { return state.mode === "mixte" ? 2 : 1; }
 
-function applyScore(gainedBase, ok, timeBonus) {
+function applyScore(gainedBase, ok) {
   const mult = questionPointsMult();
   const streakBoost = 1 + Math.min(state.streak, 4) * 0.1;
-  const gained = Math.round((gainedBase * streakBoost + (ok ? timeBonus : 0)) * mult);
-  state.score += gained;
-  return gained;
+  return Math.round(gainedBase * streakBoost * mult);
 }
 
 function answerMcq(idx, btn) {
   if (state.locked) return;
   state.locked = true;
-  stopTimer();
   const q = state.question;
   const ok = idx === q.answer;
-  const timeBonus = ok ? Math.round(state.timeLeft * 2) : 0;
-  const gained = applyScore(100, ok, timeBonus);
+  const gained = applyScore(100, ok);
 
   document.querySelectorAll("#qbody .choice").forEach((b, i) => {
     b.disabled = true;
@@ -700,7 +660,7 @@ function answerMcq(idx, btn) {
     state.streak = 0;
     fb.className = "feedback ko";
     const bonne = q.choices[q.answer];
-    fb.innerHTML = `<div class="verdict ko">${idx === -1 ? "⏰ Temps écoulé&nbsp;!" : "❌ Faux."} La bonne réponse était <b>${bonne}</b>.</div><div>${q.explain}</div>`;
+    fb.innerHTML = `<div class="verdict ko">❌ Faux. La bonne réponse était <b>${bonne}</b>.</div><div>${q.explain}</div>`;
   }
   $("score").textContent = state.score;
   $("streak").textContent = state.streak;
@@ -708,18 +668,16 @@ function answerMcq(idx, btn) {
   $("next-btn").textContent = state.qIndex >= NB_QUESTIONS[state.mode] ? "Voir le résultat 🏁" : "Question suivante →";
 }
 
-function validateTable(timeUp) {
+function validateTable() {
   if (state.locked) return;
   state.locked = true;
-  stopTimer();
   const q = state.question;
   const inputs = [...document.querySelectorAll("#qbody input[data-qvalue]")];
   const results = inputs.map(inp => norm(inp.value) === norm(inp.dataset.qvalue));
   const nbOk = results.filter(Boolean).length;
   const nbInputs = inputs.length;
   const allOk = nbOk === nbInputs;
-  const timeBonus = allOk ? Math.round(state.timeLeft * 2) : 0;
-  const gained = applyScore(nbOk * q.pointsPerInput, allOk, timeBonus);
+  const gained = applyScore(nbOk * q.pointsPerInput, allOk);
 
   inputs.forEach((inp, i) => {
     inp.disabled = true;
@@ -742,7 +700,7 @@ function validateTable(timeUp) {
   } else {
     state.streak = 0;
     fb.className = "feedback ko";
-    fb.innerHTML = `<div class="verdict ko">${timeUp ? "⏰ Temps écoulé&nbsp;!" : "Presque&nbsp;!"} ${nbOk}/${nbInputs} cases justes, +${gained} pts. Les bonnes réponses sont indiquées sous les cases rouges.</div><div>${q.explain}</div>`;
+    fb.innerHTML = `<div class="verdict ko">Presque&nbsp;! ${nbOk}/${nbInputs} cases justes, +${gained} pts. Les bonnes réponses sont indiquées sous les cases rouges.</div><div>${q.explain}</div>`;
   }
   document.querySelector("#qbody .validate-btn").disabled = true;
   $("score").textContent = state.score;
@@ -752,7 +710,6 @@ function validateTable(timeUp) {
 }
 
 function endGame() {
-  stopTimer();
   $("game").classList.add("hidden");
   $("end").classList.remove("hidden");
   $("final-score").textContent = state.score + " pts";
